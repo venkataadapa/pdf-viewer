@@ -1,0 +1,38 @@
+# One command to run everything:  docker compose up
+# Frontend  -> http://localhost:4173   Backend -> http://localhost:8000
+services:
+  backend:
+    build:
+      context: ./A/backend
+    ports:
+      - "8000:8000"
+    environment:
+      # JWT_SECRET is optional: if empty the backend generates an ephemeral
+      # per-boot secret (no committed forgery key). Set it to persist sessions
+      # across restarts:  JWT_SECRET=<something> docker compose up
+      JWT_SECRET: ${JWT_SECRET:-}
+      CORS_ORIGIN: http://localhost:4173   # must equal the browser origin, not a service name
+      MAX_UPLOAD_BYTES: "52428800"          # 50 MB
+      SAMPLES_DIR: /samples
+      DATA_DIR: /data
+    volumes:
+      - ./A/backend/data:/data                       # sqlite + uploaded files (persisted)
+      - ./A/frontend/public/samples:/samples:ro      # seed reads committed + user-dropped samples
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)\""]
+      interval: 5s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    build:
+      context: ./A/frontend
+      args:
+        # VITE_API_BASE is inlined at BUILD time (Vite). The browser (on the host)
+        # calls the backend at localhost:8000 — correct, since it's the host's port map.
+        VITE_API_BASE: http://localhost:8000
+    ports:
+      - "4173:4173"
+    depends_on:
+      backend:
+        condition: service_healthy
